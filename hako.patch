@@ -1,0 +1,432 @@
+diff -urN orig/src/components/chat/messageRender.ts new/src/components/chat/messageRender.ts
+--- orig/src/components/chat/messageRender.ts	2026-12-12 09:41:35.197007911 +0000
++++ new/src/components/chat/messageRender.ts	2026-12-12 09:41:35.196911849 +0000
+@@ -1,4 +1,5 @@
+ import type LazyLoadQueue from '@components/lazyLoadQueue';
++import {hakoMarkVisible} from '../../hako/hakoCore';
+ import isAnchoredEphemeralMessage from '@appManagers/utils/messages/isAnchoredEphemeralMessage';
+ import {formatDate, formatFullSentTimeRaw, formatTime} from '@helpers/date';
+ import {getFullDate} from '@helpers/date/getFullDate';
+@@ -311,6 +312,10 @@
+ 
+     const fwdFrom = isMessage && message.fwd_from;
+ 
++    if(isMessage && hakoMarkVisible((message as any).pFlags?.hako_deleted)) {
++      args.push(Icon('delete', 'time-icon', 'time-part'));
++    }
++
+     // * when enabled by app config, an edited message shows its actual edit time in place of the
+     // * sent time (and drops the separate "edited" badge) — but not when the footer is already
+     // * showing a forwarded/saved date (matches tdesktop's EditedPrimary && !ForwardedDate).
+diff -urN orig/src/components/sidebarLeft/index.ts new/src/components/sidebarLeft/index.ts
+--- orig/src/components/sidebarLeft/index.ts	2026-12-12 09:41:35.198552979 +0000
++++ new/src/components/sidebarLeft/index.ts	2026-12-12 09:41:35.198450571 +0000
+@@ -57,7 +57,7 @@
+ import openClientPip, {closeClientPip, isClientPipOpen} from '@components/clientPip';
+ import liteMode, {AnimationLevel} from '@helpers/liteMode';
+ import {AppPowerSavingTab} from '@components/solidJsTabs/tabs';
+-import {AppMyStoriesTab} from '@components/solidJsTabs/tabs';
++import {AppMyStoriesTab, AppOsintTab} from '@components/solidJsTabs/tabs';
+ import {AppPasscodeLockTab} from '@components/solidJsTabs/tabs';
+ import Icon from '@components/icon';
+ import AppSelectPeers from '@components/appSelectPeers';
+@@ -803,6 +803,14 @@
+       },
+       verify: () => IS_CALL_SUPPORTED || IS_CONFERENCE_CALL_SUPPORTED
+     }, {
++      icon: 'search',
++      text: 'Hako.OsintTab',
++      onClick: () => {
++        closeTabsBefore(() => {
++          this.createTab(AppOsintTab).open();
++        });
++      }
++    }, {
+       id: 'settings',
+       icon: 'settings',
+       text: 'Settings',
+diff -urN orig/src/components/sidebarLeft/tabs/hakogram.tsx new/src/components/sidebarLeft/tabs/hakogram.tsx
+--- orig/src/components/sidebarLeft/tabs/hakogram.tsx	1970-01-01 00:00:00.000000000 +0000
++++ new/src/components/sidebarLeft/tabs/hakogram.tsx	2026-12-12 09:41:35.198697895 +0000
+@@ -0,0 +1,74 @@
++import {createSignal, onCleanup, onMount, Show} from 'solid-js';
++import Section from '@components/section';
++import Row from '@components/rowTsx';
++import CheckboxFieldTsx from '@components/checkboxFieldTsx';
++import {i18n, LangPackKey} from '@lib/langPack';
++import {hakoInit, hakoGet, hakoSet, hakoSubscribe, hakoNum, hakoClearMarks} from '../../../hako/hakoCore';
++
++const Toggle = (props: {k: string, title: LangPackKey}) => {
++  const [on, setOn] = createSignal(hakoGet(props.k));
++  onCleanup(hakoSubscribe(() => setOn(hakoGet(props.k))));
++
++  return (
++    <Row>
++      <Row.CheckboxFieldToggle>
++        <CheckboxFieldTsx toggle checked={on()} onChange={(value) => hakoSet(props.k, value)} />
++      </Row.CheckboxFieldToggle>
++      <Row.Title>{i18n(props.title)}</Row.Title>
++    </Row>
++  );
++};
++
++const open = (url: string) => () => window.open(url, '_blank', 'noopener');
++
++const HakoGramSettings = () => {
++  hakoInit();
++  const [ghost, setGhost] = createSignal(hakoGet('ghost_mode'));
++  const [count, setCount] = createSignal(hakoNum('deleted_count'));
++  onCleanup(hakoSubscribe(() => {
++    setGhost(hakoGet('ghost_mode'));
++    setCount(hakoNum('deleted_count'));
++  }));
++
++  const clearMarks = () => {
++    if(window.confirm(String(i18n('Hako.ClearDeletedConfirm').textContent))) {
++      hakoClearMarks();
++    }
++  };
++
++  return (
++    <>
++      <Section name="Hako.GhostMode" caption="Hako.GhostInfo">
++        <Toggle k="ghost_mode" title="Hako.GhostMode" />
++      </Section>
++      <Show when={ghost()}>
++        <Section name="Hako.GhostWhat" caption="Hako.GhostNote">
++          <Toggle k="ghost_hide_online" title="Hako.GhostHideOnline" />
++          <Toggle k="ghost_no_read" title="Hako.GhostNoRead" />
++          <Toggle k="ghost_no_typing" title="Hako.GhostNoTyping" />
++          <Toggle k="ghost_no_stories" title="Hako.GhostNoStories" />
++        </Section>
++      </Show>
++      <Section name="Hako.DeletedMessages" caption="Hako.DeletedInfo">
++        <Toggle k="save_deleted" title="Hako.SaveDeleted" />
++        <Toggle k="mark_deleted" title="Hako.MarkDeleted" />
++        <Row clickable={clearMarks}>
++          <Row.Title>{i18n('Hako.ClearDeleted')}</Row.Title>
++          <Row.Subtitle>{String(count())}</Row.Subtitle>
++        </Row>
++      </Section>
++      <Section name="Hako.Community" caption="Hako.CommunityInfo">
++        <Row clickable={open('https://t.me/HakoGramc')}>
++          <Row.Title>{i18n('Hako.Channel')}</Row.Title>
++          <Row.Subtitle>@HakoGramc</Row.Subtitle>
++        </Row>
++        <Row clickable={open('https://t.me/HakoGramz')}>
++          <Row.Title>{i18n('Hako.Chat')}</Row.Title>
++          <Row.Subtitle>@HakoGramz</Row.Subtitle>
++        </Row>
++      </Section>
++    </>
++  );
++};
++
++export default HakoGramSettings;
+diff -urN orig/src/components/sidebarLeft/tabs/osint.tsx new/src/components/sidebarLeft/tabs/osint.tsx
+--- orig/src/components/sidebarLeft/tabs/osint.tsx	1970-01-01 00:00:00.000000000 +0000
++++ new/src/components/sidebarLeft/tabs/osint.tsx	2026-12-12 09:41:35.198727492 +0000
+@@ -0,0 +1,23 @@
++import Section from '@components/section';
++import Row from '@components/rowTsx';
++import {i18n} from '@lib/langPack';
++
++const SERVICES: [string, string, string][] = [
++  ['OSINT Catalog', 'osint-catalog.xyz', 'https://osint-catalog.xyz'],
++  ['LeakIX', 'leakix.net', 'https://leakix.net']
++];
++
++const Osint = () => {
++  return (
++    <Section name="Hako.OsintSections" caption="Hako.OsintInfo">
++      {SERVICES.map(([title, subtitle, url]) => (
++        <Row clickable={() => window.open(url, '_blank', 'noopener')}>
++          <Row.Title>{title}</Row.Title>
++          <Row.Subtitle>{subtitle}</Row.Subtitle>
++        </Row>
++      ))}
++    </Section>
++  );
++};
++
++export default Osint;
+diff -urN orig/src/components/sidebarLeft/tabs/settings.tsx new/src/components/sidebarLeft/tabs/settings.tsx
+--- orig/src/components/sidebarLeft/tabs/settings.tsx	2026-12-12 09:41:35.198395248 +0000
++++ new/src/components/sidebarLeft/tabs/settings.tsx	2026-12-12 09:41:35.198327267 +0000
+@@ -252,6 +252,7 @@
+     makeSubTabConfig('data_filled', 'DataSettings', hotReloadGuard.tabs.AppDataAndStorageTab, tab),
+     makeSubTabConfig('key_filled', 'AccountSettings.PrivacyAndSecurity', hotReloadGuard.tabs.AppPrivacyAndSecurityTab, tab),
+     makeSubTabConfig('general_filled', 'Telegram.GeneralSettingsViewController', hotReloadGuard.tabs.AppGeneralSettingsTab, tab),
++    makeSubTabConfig('lock_filled', 'Hako.Settings', hotReloadGuard.tabs.AppHakoGramTab, tab),
+     makeSubTabConfig('limit_folders_filled', 'AccountSettings.Filters', hotReloadGuard.tabs.AppChatFoldersTab, tab),
+     makeSubTabConfig('reactions_filled', 'StickersName', hotReloadGuard.tabs.AppStickersAndEmojiTab, tab),
+     makeSubTabConfig('speaker_filled', 'AccountSettings.SpeakersAndCamera', hotReloadGuard.tabs.AppSpeakersAndCameraTab, tab)
+diff -urN orig/src/components/solidJsTabs/index.ts new/src/components/solidJsTabs/index.ts
+--- orig/src/components/solidJsTabs/index.ts	2026-12-12 09:41:35.198290127 +0000
++++ new/src/components/solidJsTabs/index.ts	2026-12-12 09:41:35.198262147 +0000
+@@ -6,6 +6,8 @@
+   AppDirectMessagesTab,
+   AppEditProfileTab,
+   AppGeneralSettingsTab,
++  AppHakoGramTab,
++  AppOsintTab,
+   AppKeyboardShortcutsTab,
+   AppLanguageTab,
+   AppNotificationsTab,
+@@ -30,6 +32,8 @@
+   AppDirectMessagesTab,
+   AppEditProfileTab,
+   AppGeneralSettingsTab,
++  AppHakoGramTab,
++  AppOsintTab,
+   AppKeyboardShortcutsTab,
+   AppLanguageTab,
+   AppNotificationsTab,
+diff -urN orig/src/components/solidJsTabs/tabs.ts new/src/components/solidJsTabs/tabs.ts
+--- orig/src/components/solidJsTabs/tabs.ts	2026-12-12 09:41:35.198232711 +0000
++++ new/src/components/solidJsTabs/tabs.ts	2026-12-12 09:41:35.198137898 +0000
+@@ -1346,3 +1346,15 @@
+ (AppAddMembersTab.prototype as any).init = function(payload: AppAddMembersTabPayload, overrideTitle?: LangPackKey) {
+   return _origAddMembersInit.call(this, payload, overrideTitle || payload.title);
+ };
++
++export const AppHakoGramTab =
++  scaffoldSolidJSTab({
++    title: 'Hako.Settings',
++    getComponentModule: () => import('../sidebarLeft/tabs/hakogram')
++  });
++
++export const AppOsintTab =
++  scaffoldSolidJSTab({
++    title: 'Hako.OsintTab',
++    getComponentModule: () => import('../sidebarLeft/tabs/osint')
++  });
+diff -urN orig/src/hako/hakoCore.ts new/src/hako/hakoCore.ts
+--- orig/src/hako/hakoCore.ts	1970-01-01 00:00:00.000000000 +0000
++++ new/src/hako/hakoCore.ts	2026-12-12 09:41:35.198658200 +0000
+@@ -0,0 +1,115 @@
++// HakoGram Web: порт HakoConfig.java / HakoDeletedStore.java.
++// Работает и в окне, и в воркере: настройки лежат в IndexedDB, изменения расходятся через BroadcastChannel.
++
++const DEFAULTS: {[k: string]: number} = {
++  ghost_mode: 0, ghost_hide_online: 1, ghost_no_read: 1, ghost_no_typing: 1, ghost_no_stories: 1,
++  save_deleted: 0, mark_deleted: 1, deleted_count: 0, cleared_at: 0
++};
++
++let cache: {[k: string]: number} = {...DEFAULTS};
++let started = false;
++let channel: BroadcastChannel;
++const listeners = new Set<() => void>();
++
++function openDb(): Promise<IDBDatabase> {
++  return new Promise((resolve, reject) => {
++    const req = indexedDB.open('hako', 1);
++    req.onupgradeneeded = () => req.result.createObjectStore('kv');
++    req.onsuccess = () => resolve(req.result);
++    req.onerror = () => reject(req.error);
++  });
++}
++
++function persist() {
++  openDb().then((db) => {
++    db.transaction('kv', 'readwrite').objectStore('kv').put(cache, 'cfg');
++  }).catch(() => {});
++}
++
++function notify() {
++  listeners.forEach((l) => l());
++}
++
++export function hakoInit() {
++  if(started) return;
++  started = true;
++  try {
++    channel = new BroadcastChannel('hako-config');
++    channel.onmessage = (e) => {
++      cache = {...cache, ...e.data};
++      notify();
++    };
++  } catch(err) {}
++
++  openDb().then((db) => {
++    const req = db.transaction('kv').objectStore('kv').get('cfg');
++    req.onsuccess = () => {
++      if(req.result) {
++        cache = {...cache, ...req.result};
++        notify();
++      }
++    };
++  }).catch(() => {});
++}
++
++export function hakoSubscribe(cb: () => void) {
++  listeners.add(cb);
++  return () => listeners.delete(cb);
++}
++
++export function hakoNum(key: string) {
++  return cache[key] ?? DEFAULTS[key] ?? 0;
++}
++
++export function hakoGet(key: string) {
++  return !!hakoNum(key);
++}
++
++export function hakoSet(key: string, value: boolean | number) {
++  cache[key] = +value;
++  persist();
++  try { channel?.postMessage({[key]: +value}); } catch(err) {}
++  notify();
++}
++
++const GHOST_BOOL = new Set(['messages.setTyping', 'account.updateStatus', 'channels.readHistory', 'messages.readDiscussion', 'channels.readMessageContents']);
++
++/** Ответ-пустышка для запроса, который нужно молча отбросить; undefined — запрос отправляется как обычно. */
++export function hakoBlockedResponse(method: string): any {
++  if(!hakoGet('ghost_mode')) return undefined;
++
++  if(hakoGet('ghost_no_read') && (method === 'messages.readHistory' || method === 'messages.readMessageContents')) {
++    return {_: 'messages.affectedMessages', pts: undefined, pts_count: undefined};
++  }
++
++  if(hakoGet('ghost_no_read') && GHOST_BOOL.has(method) && method !== 'messages.setTyping' && method !== 'account.updateStatus') {
++    return {_: 'boolTrue'};
++  }
++
++  if(hakoGet('ghost_no_typing') && method === 'messages.setTyping') return {_: 'boolTrue'};
++  if(hakoGet('ghost_hide_online') && method === 'account.updateStatus') return {_: 'boolTrue'};
++  if(hakoGet('ghost_no_stories') && method === 'stories.readStories') return [];
++  return undefined;
++}
++
++/** Нужно ли оставить сообщения, удалённые не нами (серверное обновление, а не локальное удаление). */
++export function hakoShouldKeepDeleted(update: any, options: any) {
++  return hakoGet('save_deleted') && !update?.hako_local && options?.markAsDeleted !== false;
++}
++
++export function hakoCountDeleted() {
++  hakoSet('deleted_count', hakoNum('deleted_count') + 1);
++}
++
++export function hakoClearMarks() {
++  cache.cleared_at = Date.now();
++  cache.deleted_count = 0;
++  persist();
++  try { channel?.postMessage({cleared_at: cache.cleared_at, deleted_count: 0}); } catch(err) {}
++  notify();
++}
++
++/** Показывать ли значок корзины у сообщения с отметкой времени удаления ts. */
++export function hakoMarkVisible(ts: number) {
++  return !!ts && hakoGet('mark_deleted') && ts > hakoNum('cleared_at');
++}
+diff -urN orig/src/lang.ts new/src/lang.ts
+--- orig/src/lang.ts	2026-12-12 09:41:35.197998788 +0000
++++ new/src/lang.ts	2026-12-12 09:41:35.197211942 +0000
+@@ -1,4 +1,26 @@
+ const lang = {
++  'Hako.Settings': 'Настройки HakoGram',
++  'Hako.OsintTab': 'OSINT',
++  'Hako.OsintSections': 'Сервисы',
++  'Hako.OsintInfo': 'Нажмите на сервис, чтобы открыть его в новой вкладке.',
++  'Hako.GhostMode': 'Режим призрака',
++  'Hako.GhostInfo': 'Включите, чтобы скрыть свою активность от других людей. Ниже выберите, что именно скрывать.',
++  'Hako.GhostWhat': 'Что скрывать',
++  'Hako.GhostHideOnline': 'Скрывать статус «в сети»',
++  'Hako.GhostNoRead': 'Не отмечать сообщения прочитанными',
++  'Hako.GhostNoTyping': 'Не показывать набор текста',
++  'Hako.GhostNoStories': 'Не отмечать истории просмотренными',
++  'Hako.GhostNote': 'Пока опция включена, отправитель не видит, что вы прочитали его сообщения. Статус «в сети» из приложения не отправляется.',
++  'Hako.DeletedMessages': 'Удалённые сообщения',
++  'Hako.SaveDeleted': 'Сохранять удалённые сообщения',
++  'Hako.MarkDeleted': 'Помечать удалённые сообщения',
++  'Hako.DeletedInfo': 'Когда собеседник удаляет сообщение, оно остаётся в вашем чате, а рядом со временем появляется значок корзины. Работает только для сообщений, удалённых при включённой опции.',
++  'Hako.ClearDeleted': 'Забыть пометки об удалении',
++  'Hako.ClearDeletedConfirm': 'Убрать значки корзины со всех сохранённых сообщений?',
++  'Hako.Community': 'Сообщество HakoGram',
++  'Hako.CommunityInfo': 'Новости и общение вокруг HakoGram.',
++  'Hako.Channel': 'Канал',
++  'Hako.Chat': 'Чат',
+   'Animations': 'Animations',
+   'AttachAlbum': 'Album',
+   'Appearance.Color.Hex': 'HEX',
+diff -urN orig/src/lib/appManagers/apiManager.ts new/src/lib/appManagers/apiManager.ts
+--- orig/src/lib/appManagers/apiManager.ts	2026-12-12 09:41:35.193922491 +0000
++++ new/src/lib/appManagers/apiManager.ts	2026-12-12 09:41:35.193822506 +0000
+@@ -13,6 +13,7 @@
+ import MTPNetworker, {MTMessage} from '@lib/mtproto/networker';
+ import {ConnectionType, constructTelegramWebSocketUrl, DcConfigurator, TransportType} from '@lib/mtproto/dcConfigurator';
+ import isValidDcId from '@lib/mtproto/isValidDcId';
++import {hakoInit, hakoBlockedResponse} from '../../hako/hakoCore';
+ import deferredPromise, {CancellablePromise} from '@helpers/cancellablePromise';
+ import App from '@config/app';
+ import {MOUNT_CLASS_TO} from '@config/debug';
+@@ -700,6 +701,13 @@
+ 
+     const deferred = deferredPromise<MethodDeclMap[T]['res']>();
+ 
++    hakoInit();
++    const hakoBlocked = hakoBlockedResponse(method as string);
++    if(hakoBlocked !== undefined) {
++      deferred.resolve(hakoBlocked);
++      return deferred;
++    }
++
+     let {afterMessageId, prepareTempMessageId} = options;
+     if(prepareTempMessageId) {
+       // * whichever way it went: one that failed is waited for no more (MSG_WAIT_FAILED below)
+diff -urN orig/src/lib/appManagers/appMessagesManager.ts new/src/lib/appManagers/appMessagesManager.ts
+--- orig/src/lib/appManagers/appMessagesManager.ts	2026-12-12 09:41:35.196569542 +0000
++++ new/src/lib/appManagers/appMessagesManager.ts	2026-12-12 09:41:35.194896340 +0000
+@@ -124,6 +124,7 @@
+ import StreamedMessageDrafts, {StreamedMessageDraft, StreamedMessageDraftContent, StreamedMessageDraftRemovalReason, StreamedMessageDraftScope, StreamedMessageStopScope, getStreamedMessageContentMatchText} from '@appManagers/utils/messages/streamedMessageDrafts';
+ import GramTransferDrafts, {GramTransferDraftContent, WALLET_FIRST_GRAMS_SUGGESTION} from '@lib/wallet/transferMessages';
+ import getFolderPinLimitType from '@appManagers/utils/dialogs/getFolderPinLimitType';
++import {hakoShouldKeepDeleted, hakoCountDeleted} from '../../hako/hakoCore';
+ 
+ // console.trace('include');
+ // TODO: если удалить диалог находясь в папке, то он не удалится из папки и будет виден в настройках
+@@ -5731,7 +5732,8 @@
+         channel_id: peerId.toChatId(),
+         messages: mids,
+         pts: affected?.pts,
+-        pts_count: affected?.pts_count
++        pts_count: affected?.pts_count,
++        ...({hako_local: true} as any)
+       });
+       return;
+     }
+@@ -5741,7 +5743,8 @@
+       messages: mids,
+       pts: affected?.pts,
+       pts_count: affected?.pts_count,
+-      peerId
++      peerId,
++      ...({hako_local: true} as any)
+     };
+     this.apiUpdatesManager.processLocalUpdate(update);
+   }
+@@ -12595,6 +12598,23 @@
+       return new Set<number>();
+     }
+ 
++    if(hakoShouldKeepDeleted(update, options)) {
++      const keptAt = Date.now();
++      mids = mids.filter((mid) => {
++        const message: any = this.getMessageByPeer(peerId, mid);
++        if(!message || message._ === 'messageEmpty') return true;
++        if(!message.pFlags.hako_deleted) {
++          message.pFlags.hako_deleted = keptAt;
++          hakoCountDeleted();
++          this.dispatchMessageEditEvent(message);
++        }
++        return false;
++      });
++      if(!mids.length) {
++        return new Set<number>();
++      }
++    }
++
+     const ephemeralIds: number[] = [];
+     mids = mids.filter((mid) => {
+       const message = this.getMessageByPeer(peerId, mid);
