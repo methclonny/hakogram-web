@@ -30,15 +30,16 @@ jobs:
         working-directory: tweb
         run: pnpm install
 
-      # Этап 2: если в репозитории лежит hako.patch, он применяется перед сборкой
+      - name: Show Telegram Web K version
+        run: git -C tweb log -1 --format="Версия Web K: %H %cd"
+
+      # Правки HakoGram: файл hako.patch должен лежать в корне вашего репозитория
       - name: Apply HakoGram patch
         run: |
-          if [ -f hako/hako.patch ]; then
-            git -C tweb apply --whitespace=nowarn ../hako/hako.patch
+          if [ ! -f hako/hako.patch ]; then
+            echo "Файл hako.patch не найден в репозитории"; exit 1
           fi
-          if [ -f hako/hako-core.js ]; then
-            cp hako/hako-core.js tweb/src/hako-core.js
-          fi
+          git -C tweb apply --whitespace=nowarn ../hako/hako.patch
 
       - name: Build
         working-directory: tweb
