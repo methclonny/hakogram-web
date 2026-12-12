@@ -27,12 +27,8 @@ jobs:
         working-directory: tweb
         run: pnpm install
 
-      - name: Apply HakoGram patch
-        run: |
-          if [ ! -f hako/hako.patch ]; then
-            echo "hako.patch not found"; exit 1
-          fi
-          git -C tweb apply --whitespace=nowarn ../hako/hako.patch
+      - name: Apply HakoGram changes
+        run: python3 hako/hako_apply.py tweb
 
       - name: Build
         working-directory: tweb
