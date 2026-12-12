@@ -1,23 +1,20 @@
 name: Build HakoGram Web
 
-# Запуск вручную: вкладка Actions -> Build HakoGram Web -> Run workflow
 on: workflow_dispatch
 
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      # Ваш репозиторий (сюда позже добавится hako.patch)
       - uses: actions/checkout@v4
         with:
           path: hako
 
-      # Исходники Telegram Web K (GPL v3)
       - uses: actions/checkout@v4
         with:
           repository: morethanwords/tweb
           path: tweb
-          submodules: recursive
+          submodules: true
 
       - uses: actions/setup-node@v4
         with:
@@ -30,14 +27,10 @@ jobs:
         working-directory: tweb
         run: pnpm install
 
-      - name: Show Telegram Web K version
-        run: git -C tweb log -1 --format="Версия Web K: %H %cd"
-
-      # Правки HakoGram: файл hako.patch должен лежать в корне вашего репозитория
       - name: Apply HakoGram patch
         run: |
           if [ ! -f hako/hako.patch ]; then
-            echo "Файл hako.patch не найден в репозитории"; exit 1
+            echo "hako.patch not found"; exit 1
           fi
           git -C tweb apply --whitespace=nowarn ../hako/hako.patch
 
